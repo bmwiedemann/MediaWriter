@@ -25,6 +25,7 @@
 #include <QSortFilterProxyModel>
 
 #include <QDateTime>
+#include <QPointer>
 
 #include "downloadmanager.h"
 
@@ -108,8 +109,17 @@ public:
     Q_INVOKABLE void selectLocalFile(const QString &path = QString());
     ReleaseVariant *localFile() const;
 
-    bool
-    updateUrl(const QString &release, int version, const QString &status, const QString &type, const QString &category, const QDateTime &releaseDate, const QString &architecture, const QString &url, const QString &sha256, int64_t size);
+    bool updateUrl(const QString &release,
+                   int version,
+                   const QString &versionName,
+                   const QString &status,
+                   const QString &type,
+                   const QString &label,
+                   const QDateTime &releaseDate,
+                   const QString &architecture,
+                   const QString &url,
+                   const QString &sha256,
+                   int64_t size);
 
     QStringList architectures() const;
     int filterArchitecture() const;
@@ -133,6 +143,7 @@ public:
 public Q_SLOTS:
     void fetchReleases();
     void variantChangedFilter();
+    void resolverFinished();
 
 Q_SIGNALS:
     void beingUpdatedChanged();
@@ -153,6 +164,35 @@ private:
     int m_filterSource{0};
     int m_selectedIndex{0};
     bool m_beingUpdated{false};
+    int m_pendingResolvers{0};
+
+    void resolveImages();
+};
+
+/**
+ * @brief The MetalinkResolver class
+ *
+ * openSUSE publishes stable "Current" names (symlinks) for its images.
+ * The download server (MirrorCache) serves a Metalink (.meta4) file for each of them
+ * that contains the real file name, its size and SHA256 checksum.
+ * This class fetches it and updates the variant accordingly.
+ */
+class MetalinkResolver : public QObject, public DownloadReceiver
+{
+    Q_OBJECT
+public:
+    MetalinkResolver(ReleaseManager *manager, ReleaseVariant *variant);
+    void start();
+
+    // DownloadReceiver interface
+    void onStringDownloaded(const QString &text) override;
+    void onDownloadError(const QString &message) override;
+
+private:
+    void finish();
+    ReleaseManager *m_manager{nullptr};
+    QPointer<ReleaseVariant> m_variant;
+    QString m_url;
 };
 
 /**
@@ -231,7 +271,16 @@ public:
 
     Release(ReleaseManager *parent, int index, const QString &name, const QString &summary, const QStringList &description, const QString &subvariant, Release::Source source, const QString &icon, const QStringList &screenshots);
     void setLocalFile(const QString &path);
-    bool updateUrl(int version, const QString &status, const QString &type, const QDateTime &releaseDate, const QString &architecture, const QString &url, const QString &sha256, int64_t size);
+    bool updateUrl(int version,
+                   const QString &versionName,
+                   const QString &status,
+                   const QString &type,
+                   const QString &label,
+                   const QDateTime &releaseDate,
+                   const QString &architecture,
+                   const QString &url,
+                   const QString &sha256,
+                   int64_t size);
     ReleaseManager *manager();
 
     int index() const;
@@ -303,12 +352,12 @@ public:
 
     Q_ENUMS(Status)
 
-    ReleaseVersion(Release *parent, int number, ReleaseVersion::Status status = FINAL, QDateTime releaseDate = QDateTime());
+    ReleaseVersion(Release *parent, int number, ReleaseVersion::Status status = FINAL, QDateTime releaseDate = QDateTime(), const QString &name = QString());
     ReleaseVersion(Release *parent, const QString &file, int64_t size);
     Release *release();
     const Release *release() const;
 
-    bool updateUrl(const QString &status, const QString &type, const QDateTime &releaseDate, const QString &architecture, const QString &url, const QString &sha256, int64_t size);
+    bool updateUrl(const QString &status, const QString &type, const QString &label, const QDateTime &releaseDate, const QString &architecture, const QString &url, const QString &sha256, int64_t size);
 
     int number() const;
     QString name() const;
@@ -330,6 +379,7 @@ Q_SIGNALS:
 
 private:
     int m_number{0};
+    QString m_name{};
     ReleaseVersion::Status m_status{FINAL};
     QDateTime m_releaseDate{};
     QList<ReleaseVariant *> m_variants{};
@@ -387,7 +437,7 @@ public:
                                       tr("Download failed"),
                                       tr("Error")};
 
-    ReleaseVariant(ReleaseVersion *parent, QString url, QString shaHash, int64_t size, ReleaseArchitecture *arch, Type type = LIVE);
+    ReleaseVariant(ReleaseVersion *parent, QString url, QString shaHash, int64_t size, ReleaseArchitecture *arch, Type type = LIVE, const QString &label = QString());
     ReleaseVariant(ReleaseVersion *parent, const QString &file, int64_t size);
 
     bool updateUrl(const QString &url, const QString &sha256, int64_t size);
@@ -399,6 +449,7 @@ public:
 
     ReleaseArchitecture *arch() const;
     ReleaseVariant::Type type() const;
+    QString label() const;
     QString name() const;
     QString fullName();
 
@@ -445,6 +496,7 @@ private:
     QString m_iso{};
     ReleaseArchitecture *m_arch{nullptr};
     ReleaseVariant::Type m_type{LIVE};
+    QString m_label{};
     QString m_url{};
     QString m_shaHash{};
     int64_t m_size{0};

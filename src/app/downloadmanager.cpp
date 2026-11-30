@@ -27,6 +27,7 @@
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QSysInfo>
+#include <QXmlStreamReader>
 
 DownloadManager *DownloadManager::_self = nullptr;
 
@@ -46,7 +47,7 @@ QString DownloadManager::dir()
 
 QString DownloadManager::userAgent()
 {
-    QString ret = QString("FedoraMediaWriter/%1 (").arg(MEDIAWRITER_VERSION);
+    QString ret = QString("openSUSEMediaWriter/%1 (").arg(MEDIAWRITER_VERSION);
     ret.append(QString("%1").arg(QSysInfo::prettyProductName().replace(QRegularExpression("[()]"), "")));
     ret.append(QString("; %1").arg(QSysInfo::buildAbi()));
     ret.append(QString("; %1").arg(QLocale(QLocale().language()).name()));
@@ -84,7 +85,15 @@ QString DownloadManager::downloadFile(DownloadReceiver *receiver, const QUrl &ur
     connect(m_current, &QObject::destroyed, [&]() {
         m_current = nullptr;
     });
-    fetchPageAsync(this, "https://mirrors.fedoraproject.org/mirrorlist?path=" + url.path());
+    if (url.host() == "download.opensuse.org") {
+        // MirrorCache provides a metalink with a list of suitable mirrors
+        fetchPageAsync(this, url.toString() + ".meta4");
+    } else {
+        // no mirror list available, download directly from the given URL
+        QTimer::singleShot(0, this, [this]() {
+            onDownloadError(QStringLiteral("no mirror list available"));
+        });
+    }
 
     return bareFileName + ".part";
 }
@@ -151,16 +160,21 @@ void DownloadManager::onStringDownloaded(const QString &text)
 
     mDebug() << this->metaObject()->className() << "Received a list of mirrors";
 
+    // parse the <url> elements of the metalink, they are sorted by priority
     QStringList mirrors;
-    for (const QString &i : text.split("\n")) {
-        if (!i.trimmed().startsWith("#") && !i.trimmed().isEmpty()) {
-            mirrors.append(i.trimmed());
-            if (mirrors.count() == 8)
-                break;
+    QXmlStreamReader xml(text);
+    while (!xml.atEnd() && !xml.hasError() && mirrors.count() < 8) {
+        if (xml.readNext() == QXmlStreamReader::StartElement && xml.name() == QLatin1String("url")) {
+            const QString mirror = xml.readElementText().trimmed();
+            if (mirror.startsWith("https://") || mirror.startsWith("http://"))
+                mirrors.append(mirror);
         }
     }
-    if (!mirrors.isEmpty())
+    if (!mirrors.isEmpty()) {
+        // keep the original URL as the last resort, the server redirects to a mirror
+        mirrors.append(m_mirrorCache);
         m_mirrorCache = mirrors;
+    }
 
     if (!m_current->hasCatchedUp())
         return;
@@ -180,6 +194,13 @@ void DownloadManager::onStringDownloaded(const QString &text)
 void DownloadManager::onDownloadError(const QString &message)
 {
     mWarning() << "Unable to get the mirror list:" << message;
+
+    if (!m_current)
+        return;
+
+    // the download will ask for a mirror itself once it has hashed the already downloaded part
+    if (!m_current->hasCatchedUp())
+        return;
 
     if (m_mirrorCache.isEmpty()) {
         m_current->handleNewReply(nullptr);
@@ -376,6 +397,13 @@ void Download::onFinished()
         if (m_file && m_file->size() == 0) {
             m_file->remove();
         }
+        if (m_path.isEmpty()) {
+            // fetching a page failed, file downloads are handled by onError()
+            m_receiver->onDownloadError(m_reply->errorString());
+            m_reply->deleteLater();
+            m_reply = nullptr;
+            deleteLater();
+        }
     } else {
         while (m_reply->bytesAvailable() > 0) {
             onReadyRead();
@@ -414,9 +442,16 @@ void Download::onDownloadProgress(qint64 bytesReceived, qint64 bytesTotal)
 void Download::onTimedOut()
 {
     mWarning() << m_reply->url() << "timed out. Trying another mirror.";
-    m_reply->deleteLater();
-    if (m_path.isEmpty())
+    if (m_path.isEmpty()) {
+        // fetching a page, there are no mirrors to try
+        m_reply->disconnect(this);
+        m_reply->deleteLater();
+        m_reply = nullptr;
+        m_receiver->onDownloadError(tr("Connection timed out"));
+        deleteLater();
         return;
+    }
+    m_reply->deleteLater();
 
     QNetworkReply *reply = manager()->tryAnotherMirror();
     if (reply)

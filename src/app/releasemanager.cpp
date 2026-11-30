@@ -27,6 +27,7 @@
 #include <QtQml>
 
 #include <QJsonDocument>
+#include <QXmlStreamReader>
 
 using namespace Qt::Literals::StringLiterals;
 
@@ -86,7 +87,122 @@ void ReleaseManager::fetchReleases()
     m_beingUpdated = true;
     Q_EMIT beingUpdatedChanged();
 
+    if (options.releasesUrl.isEmpty()) {
+        // No remote release list configured, just refresh the image details
+        // (real file names, sizes and checksums) from the download server
+        resolveImages();
+        return;
+    }
+
     DownloadManager::instance()->fetchPageAsync(this, options.releasesUrl);
+}
+
+void ReleaseManager::resolveImages()
+{
+    QList<ReleaseVariant *> variants;
+    for (int i = 0; i < m_sourceModel->rowCount(); i++) {
+        Release *r = get(i);
+        if (r->isLocal())
+            continue;
+        for (auto version : r->versionList()) {
+            for (auto variant : version->variantList()) {
+                if (!variant->url().isEmpty())
+                    variants.append(variant);
+            }
+        }
+    }
+
+    m_pendingResolvers += variants.count();
+    if (m_pendingResolvers == 0) {
+        m_beingUpdated = false;
+        Q_EMIT beingUpdatedChanged();
+        return;
+    }
+    for (auto variant : variants) {
+        auto resolver = new MetalinkResolver(this, variant);
+        resolver->start();
+    }
+}
+
+void ReleaseManager::resolverFinished()
+{
+    if (m_pendingResolvers > 0)
+        m_pendingResolvers--;
+    if (m_pendingResolvers == 0 && m_beingUpdated) {
+        m_beingUpdated = false;
+        Q_EMIT beingUpdatedChanged();
+    }
+}
+
+MetalinkResolver::MetalinkResolver(ReleaseManager *manager, ReleaseVariant *variant)
+    : QObject(manager)
+    , m_manager(manager)
+    , m_variant(variant)
+    , m_url(variant->url())
+{
+}
+
+void MetalinkResolver::start()
+{
+    if (!m_url.startsWith("https://download.opensuse.org/"_L1)) {
+        // only openSUSE's MirrorCache provides metalinks
+        QTimer::singleShot(0, this, &MetalinkResolver::finish);
+        return;
+    }
+    DownloadManager::instance()->fetchPageAsync(this, m_url + ".meta4"_L1);
+}
+
+void MetalinkResolver::onStringDownloaded(const QString &text)
+{
+    QString fileName;
+    QString origin;
+    QString sha256;
+    qint64 size = 0;
+
+    QXmlStreamReader xml(text);
+    while (!xml.atEnd() && !xml.hasError()) {
+        if (xml.readNext() != QXmlStreamReader::StartElement)
+            continue;
+        const auto name = xml.name();
+        if (name == "origin"_L1) {
+            origin = xml.readElementText().trimmed();
+        } else if (name == "file"_L1) {
+            fileName = xml.attributes().value("name"_L1).toString();
+        } else if (name == "size"_L1) {
+            size = xml.readElementText().trimmed().toLongLong();
+        } else if (name == "hash"_L1 && xml.attributes().value("type"_L1) == "sha-256"_L1) {
+            sha256 = xml.readElementText().trimmed().toLower();
+        }
+    }
+
+    if (xml.hasError() && xml.error() != QXmlStreamReader::PrematureEndOfDocumentError) {
+        mWarning() << "Unable to parse the metalink for" << m_url << ":" << xml.errorString();
+    } else if (m_variant && !fileName.isEmpty() && !sha256.isEmpty()) {
+        QString url = origin;
+        if (!url.startsWith("https://"_L1) || QUrl(url).fileName() != fileName) {
+            // origin is missing or unexpected, assume the file is next to the symlink
+            url = m_url.left(m_url.lastIndexOf('/') + 1) + fileName;
+        }
+        mDebug() << "Resolved" << m_url << "to" << url << size << sha256;
+        if (m_variant->status() == ReleaseVariant::PREPARING || m_variant->status() == ReleaseVariant::FAILED_DOWNLOAD)
+            m_variant->updateUrl(url, sha256, size);
+    } else {
+        mWarning() << "The metalink for" << m_url << "does not contain the expected data";
+    }
+
+    finish();
+}
+
+void MetalinkResolver::onDownloadError(const QString &message)
+{
+    mWarning() << "Unable to fetch the metalink for" << m_url << ":" << message;
+    finish();
+}
+
+void MetalinkResolver::finish()
+{
+    m_manager->resolverFinished();
+    deleteLater();
 }
 
 void ReleaseManager::variantChangedFilter()
@@ -184,9 +300,10 @@ ReleaseVariant *ReleaseManager::localFile() const
 
 bool ReleaseManager::updateUrl(const QString &release,
                                int version,
+                               const QString &versionName,
                                const QString &status,
                                const QString &type,
-                               const QString &category,
+                               const QString &label,
                                const QDateTime &releaseDate,
                                const QString &architecture,
                                const QString &url,
@@ -198,26 +315,13 @@ bool ReleaseManager::updateUrl(const QString &release,
         return false;
     }
 
-    // Prefer exact subvariant match to avoid ambiguity with generic names like "atomic"
     for (int i = 0; i < m_sourceModel->rowCount(); i++) {
         Release *r = get(i);
-        if (r->subvariant().toLower() == release || r->subvariant().toLower() == category) {
-            return r->updateUrl(version, status, type, releaseDate, architecture, url, sha256, size);
+        if (!r->isLocal() && r->subvariant().toLower() == release) {
+            return r->updateUrl(version, versionName, status, type, label, releaseDate, architecture, url, sha256, size);
         }
     }
-
-    // Fall back to fuzzy contains match
-    for (int i = 0; i < m_sourceModel->rowCount(); i++) {
-        Release *r = get(i);
-        if (r->name().toLower().contains(release) || r->subvariant().toLower().contains(release)) {
-            // Special case for Sway and Budgie
-            if (release == "sway"_L1 || release == "budgie"_L1 || release == "cosmic"_L1) {
-                if (r->source() == Release::EMERGING && (category != "sericea"_L1 && category != "onyx"_L1 && category != "cosmic-atomic"_L1))
-                    continue;
-            }
-            return r->updateUrl(version, status, type, releaseDate, architecture, url, sha256, size);
-        }
-    }
+    mDebug() << "No release matches" << release;
     return false;
 }
 
@@ -281,59 +385,54 @@ ReleaseVariant *ReleaseManager::variant()
     return nullptr;
 }
 
+/*
+ * The release list is a JSON array of image descriptions:
+ *
+ * {
+ *   "subvariant": "leap",          // matches "subvariant" in metadata.json
+ *   "version": "16.0",             // name of the version shown to the user
+ *   "number": 1600,                // sort key, the highest number is shown first
+ *   "status": "final",             // final, rc, beta or alpha
+ *   "arch": "x86_64",
+ *   "type": "full",                // full, netinstall, live or atomic
+ *   "label": "Offline Installer",  // optional, describes the image
+ *   "link": "https://download.opensuse.org/...",
+ *   "sha256": "...",               // optional, resolved via metalink if missing
+ *   "size": "123456",              // optional, resolved via metalink if missing
+ *   "releaseDate": "2025-10-01"    // optional
+ * }
+ */
 void ReleaseManager::onStringDownloaded(const QString &text)
 {
-    mDebug() << this->metaObject()->className() << "Received a metadata json";
+    mDebug() << this->metaObject()->className() << "Received a release list";
 
-    QRegularExpression re("(\\d+)\\s?(\\S+)?");
     auto doc = QJsonDocument::fromJson(text.toUtf8());
 
     for (auto i : doc.array()) {
         QJsonObject obj = i.toObject();
-        QString arch = obj["arch"].toString().toLower();
-        QString url = obj["link"].toString();
-        QString category = obj["variant"].toString().toLower();
         QString release = obj["subvariant"].toString().toLower();
-        QString versionWithStatus = obj["version"].toString().toLower();
+        QString versionName = obj["version"].toString();
+        int version = obj["number"].toInt();
+        QString status = obj["status"].toString().toLower();
+        QString arch = obj["arch"].toString().toLower();
+        QString type = obj["type"].toString().toLower();
+        QString label = obj["label"].toString();
+        QString url = obj["link"].toString();
         QString sha256 = obj["sha256"].toString();
-        QString type = url.contains("netinst") ? "netinstall" : "live";
         QDateTime releaseDate = QDateTime::fromString((obj["releaseDate"].toString()), "yyyy-MM-dd");
-        int64_t size = obj["size"].toString().toLongLong();
-        int version;
-        QString status;
+        int64_t size = obj["size"].isString() ? obj["size"].toString().toLongLong() : (int64_t)obj["size"].toDouble();
 
-        if (QStringList{"cloud", "cloud_base", "minimal", "docker", "docker_base"}.contains(release))
+        if (release.isEmpty() || url.isEmpty() || arch.isEmpty())
             continue;
 
-        // Filter out non-ISO or OSTree boot images
-        if (!url.endsWith("iso") || url.contains("-osb-") || url.contains("-provisioner-"))
-            continue;
-
-        if (release.contains("workstation") && !url.contains("Live") && !url.contains("armhfp"))
-            continue;
-
-        if (!re.match(versionWithStatus).hasMatch())
-            continue;
-
-        if (release.contains("server")) {
-            // we want a DVD for x86 but we don't want it for ARM
-            if (!arch.contains("arm") && !url.contains("dvd"))
-                continue;
-            else if (arch.contains("arm") && url.contains("dvd"))
-                continue;
-        }
-
-        version = re.match(versionWithStatus).captured(1).toInt();
-        status = re.match(versionWithStatus).captured(2);
-
-        mDebug() << this->metaObject()->className() << "Adding" << release << versionWithStatus << arch;
-
-        if (!release.isEmpty() && !url.isEmpty() && !arch.isEmpty())
-            updateUrl(release, version, status, type, category, releaseDate, arch, url, sha256, size);
+        mDebug() << this->metaObject()->className() << "Adding" << release << versionName << arch << label;
+        updateUrl(release, version, versionName, status, type, label, releaseDate, arch, url, sha256, size);
     }
 
-    m_beingUpdated = false;
-    Q_EMIT beingUpdatedChanged();
+    // the constructor loads the built-in list before the event loop runs,
+    // fetchReleases() takes care of resolving the images then
+    if (m_beingUpdated)
+        resolveImages();
 }
 
 void ReleaseManager::onDownloadError(const QString &message)
@@ -461,11 +560,11 @@ QString Release::sourceString()
     case PRODUCT:
         return QString();
     case SPINS:
-        return tr("Fedora Spins");
+        return tr("openSUSE Live Images");
     case LABS:
-        return tr("Fedora Labs");
+        return tr("openSUSE Installers");
     case EMERGING:
-        return tr("Fedora Atomic Desktops");
+        return tr("openSUSE Immutable Systems");
     default:
         return tr("Other");
     }
@@ -512,18 +611,28 @@ void Release::setLocalFile(const QString &path)
     Q_EMIT selectedVersionChanged();
 }
 
-bool Release::updateUrl(int version, const QString &status, const QString &type, const QDateTime &releaseDate, const QString &architecture, const QString &url, const QString &sha256, int64_t size)
+bool Release::updateUrl(int version,
+                        const QString &versionName,
+                        const QString &status,
+                        const QString &type,
+                        const QString &label,
+                        const QDateTime &releaseDate,
+                        const QString &architecture,
+                        const QString &url,
+                        const QString &sha256,
+                        int64_t size)
 {
     int finalVersions = 0;
     for (auto i : m_versions) {
         if (i->number() == version)
-            return i->updateUrl(status, type, releaseDate, architecture, url, sha256, size);
+            return i->updateUrl(status, type, label, releaseDate, architecture, url, sha256, size);
         if (i->status() == ReleaseVersion::FINAL)
             finalVersions++;
     }
-    ReleaseVersion::Status s = status == "alpha" ? ReleaseVersion::ALPHA : status == "beta" ? ReleaseVersion::BETA : ReleaseVersion::FINAL;
-    auto ver = new ReleaseVersion(this, version, s, releaseDate);
-    auto variant = new ReleaseVariant(ver, url, sha256, size, ReleaseArchitecture::fromAbbreviation(architecture));
+    ReleaseVersion::Status s = status == "alpha" ? ReleaseVersion::ALPHA : status == "beta" ? ReleaseVersion::BETA : status == "rc" ? ReleaseVersion::RELEASE_CANDIDATE : ReleaseVersion::FINAL;
+    auto ver = new ReleaseVersion(this, version, s, releaseDate, versionName);
+    ReleaseVariant::Type t = type == "atomic" ? ReleaseVariant::ATOMIC : type == "netinst" || type == "netinstall" ? ReleaseVariant::NETINSTALL : type == "full" ? ReleaseVariant::FULL : ReleaseVariant::LIVE;
+    auto variant = new ReleaseVariant(ver, url, sha256, size, ReleaseArchitecture::fromAbbreviation(architecture), t, label);
     ver->addVariant(variant);
     addVersion(ver);
     if (ver->status() == ReleaseVersion::FINAL)
@@ -672,9 +781,10 @@ void Release::setSelectedVersionIndex(int o)
     }
 }
 
-ReleaseVersion::ReleaseVersion(Release *parent, int number, ReleaseVersion::Status status, QDateTime releaseDate)
+ReleaseVersion::ReleaseVersion(Release *parent, int number, ReleaseVersion::Status status, QDateTime releaseDate, const QString &name)
     : QObject(parent)
     , m_number(number)
+    , m_name(name)
     , m_status(status)
     , m_releaseDate(releaseDate)
 {
@@ -700,10 +810,10 @@ const Release *ReleaseVersion::release() const
     return qobject_cast<const Release *>(parent());
 }
 
-bool ReleaseVersion::updateUrl(const QString &status, const QString &type, const QDateTime &releaseDate, const QString &architecture, const QString &url, const QString &sha256, int64_t size)
+bool ReleaseVersion::updateUrl(const QString &status, const QString &type, const QString &label, const QDateTime &releaseDate, const QString &architecture, const QString &url, const QString &sha256, int64_t size)
 {
     // first determine and eventually update the current alpha/beta/final level of this version
-    Status s = status == "alpha" ? ALPHA : status == "beta" ? BETA : FINAL;
+    Status s = status == "alpha" ? ALPHA : status == "beta" ? BETA : status == "rc" ? RELEASE_CANDIDATE : FINAL;
     if (s <= m_status) {
         m_status = s;
         Q_EMIT statusChanged();
@@ -720,19 +830,22 @@ bool ReleaseVersion::updateUrl(const QString &status, const QString &type, const
     }
     // determine what type of release it is
     ReleaseVariant::Type t = type == "atomic" ? ReleaseVariant::ATOMIC : type == "netinst" || type == "netinstall" ? ReleaseVariant::NETINSTALL : type == "full" ? ReleaseVariant::FULL : ReleaseVariant::LIVE;
+    ReleaseArchitecture *arch = ReleaseArchitecture::fromAbbreviation(architecture);
     for (auto i : m_variants) {
-        if (i->arch() == ReleaseArchitecture::fromAbbreviation(architecture) && i->type() == t)
+        if (i->arch() == arch && i->type() == t && i->label() == label)
             return i->updateUrl(url, sha256, size);
     }
     // preserve the order from the ReleaseArchitecture::Id enum (to not have ARM first, etc.)
+    // and the order of the release list within one architecture
     // it's actually an array so comparing pointers is fine
     int order = 0;
     for (auto i : m_variants) {
-        if (i->type() >= t && i->arch() > ReleaseArchitecture::fromAbbreviation(architecture))
+        if (i->arch() > arch)
             break;
         order++;
     }
-    m_variants.insert(order, new ReleaseVariant(this, url, sha256, size, ReleaseArchitecture::fromAbbreviation(architecture), t));
+    m_variants.insert(order, new ReleaseVariant(this, url, sha256, size, arch, t, label));
+    Q_EMIT variantsChanged();
     return true;
 }
 
@@ -743,15 +856,16 @@ int ReleaseVersion::number() const
 
 QString ReleaseVersion::name() const
 {
+    const QString base = m_name.isEmpty() ? QString::number(m_number) : m_name;
     switch (m_status) {
     case ALPHA:
-        return tr("%1 Alpha").arg(m_number);
+        return tr("%1 Alpha").arg(base);
     case BETA:
-        return tr("%1 Beta").arg(m_number);
+        return tr("%1 Beta").arg(base);
     case RELEASE_CANDIDATE:
-        return tr("%1 Release Candidate").arg(m_number);
+        return tr("%1 Release Candidate").arg(base);
     default:
-        return QString("%1").arg(m_number);
+        return base;
     }
 }
 
@@ -807,10 +921,11 @@ QList<ReleaseVariant *> ReleaseVersion::variantList() const
     return m_variants;
 }
 
-ReleaseVariant::ReleaseVariant(ReleaseVersion *parent, QString url, QString shaHash, int64_t size, ReleaseArchitecture *arch, ReleaseVariant::Type type)
+ReleaseVariant::ReleaseVariant(ReleaseVersion *parent, QString url, QString shaHash, int64_t size, ReleaseArchitecture *arch, ReleaseVariant::Type type, const QString &label)
     : QObject(parent)
     , m_arch(arch)
     , m_type(type)
+    , m_label(label)
     , m_url(url)
     , m_shaHash(shaHash)
     , m_size(size)
@@ -881,9 +996,16 @@ ReleaseVariant::Type ReleaseVariant::type() const
     return m_type;
 }
 
+QString ReleaseVariant::label() const
+{
+    return m_label;
+}
+
 QString ReleaseVariant::name() const
 {
-    if (type() == ATOMIC)
+    if (!m_label.isEmpty())
+        return m_arch->description() + " - " + tr(m_label.toUtf8());
+    else if (type() == ATOMIC)
         return m_arch->description() + " - Atomic";
     else if (type() == FULL)
         return m_arch->description() + " - Full Image";
@@ -1116,7 +1238,7 @@ ReleaseArchitecture ReleaseArchitecture::m_all[] = {
     {{"x86_64"}, QT_TR_NOOP("Intel/AMD 64bit"), QT_TR_NOOP("ISO format image for Intel, AMD and other compatible PCs (64-bit)")},
     {{"x86", "i386", "i686"}, QT_TR_NOOP("Intel/AMD 32bit"), QT_TR_NOOP("ISO format image for Intel, AMD and other compatible PCs (32-bit)")},
     {{"armv7hl", "armhfp"}, QT_TR_NOOP("ARM v7"), QT_TR_NOOP("LZMA-compressed raw image for ARM v7-A machines like the Raspberry Pi 2 and 3")},
-    {{"aarch64"}, QT_TR_NOOP("AArch64"), QT_TR_NOOP("LZMA-compressed raw image for AArch64 machines")},
+    {{"aarch64"}, QT_TR_NOOP("AArch64"), QT_TR_NOOP("ISO format image for 64-bit ARM machines with UEFI firmware")},
 };
 
 ReleaseArchitecture::ReleaseArchitecture(const QStringList &abbreviation, const char *description, const char *details)
