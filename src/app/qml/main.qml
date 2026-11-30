@@ -23,6 +23,10 @@ import QtQuick.Controls
 ApplicationWindow {
     id: mainWindow
     visible: true
+    // openSUSE branding: use the openSUSE green as accent color
+    palette.accent: "#73ba25"
+    palette.highlight: "#73ba25"
+    palette.highlightedText: "#ffffff"
     background: Rectangle {
         color: Qt.platform.os === "windows" && stackView.currentItem
             ? stackView.currentItem.palette.window
@@ -82,7 +86,7 @@ ApplicationWindow {
                 when: selectedPage == Units.Page.MainPage
                 PropertyChanges { 
                     target: mainWindow
-                    title: qsTr("Fedora Media Writer") 
+                    title: qsTr("openSUSE Media Writer") 
                 }
 
                 StateChangeScript {
@@ -101,7 +105,7 @@ ApplicationWindow {
             State {
                 name: "versionPage"
                 when: selectedPage == Units.Page.VersionPage
-                PropertyChanges { target: mainWindow; title: qsTr("Select Fedora Version") }
+                PropertyChanges { target: mainWindow; title: qsTr("Select openSUSE Version") }
                 StateChangeScript {
                     script: {
                         //state was pushing same page when returing from drivePage
@@ -129,7 +133,7 @@ ApplicationWindow {
                 when: selectedPage == Units.Page.DownloadPage
                 PropertyChanges {
                     target: mainWindow
-                    title: releases.variant ? releases.variant.statusString : qsTr("Fedora Media Writer")
+                    title: releases.variant ? releases.variant.statusString : qsTr("openSUSE Media Writer")
                 }
                 StateChangeScript {
                     script: { stackView.push("DownloadPage.qml") }

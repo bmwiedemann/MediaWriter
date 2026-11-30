@@ -42,8 +42,8 @@ int main(int argc, char **argv)
     }
 #endif
 
-    QApplication::setOrganizationDomain("fedoraproject.org");
-    QApplication::setOrganizationName("fedoraproject.org");
+    QApplication::setOrganizationDomain("opensuse.org");
+    QApplication::setOrganizationName("opensuse.org");
     QApplication::setApplicationName("MediaWriter");
 
     QApplication app(argc, argv);
@@ -62,8 +62,8 @@ int main(int argc, char **argv)
         app.installTranslator(&translator);
     }
 
-    QGuiApplication::setDesktopFileName("org.fedoraproject.MediaWriter");
-    QGuiApplication::setWindowIcon(QIcon::fromTheme("org.fedoraproject.MediaWriter"));
+    QGuiApplication::setDesktopFileName("org.opensuse.MediaWriter");
+    QGuiApplication::setWindowIcon(QIcon::fromTheme("org.opensuse.MediaWriter"));
 
     mDebug() << "Injecting QML context properties";
     QQmlApplicationEngine engine;

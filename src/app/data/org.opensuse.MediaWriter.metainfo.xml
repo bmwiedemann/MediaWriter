@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+	<!-- Copyright 2016 Jiri Eischmann <eischmann@redhat.com> -->
+	<id>org.opensuse.MediaWriter</id>
+	<launchable type="desktop-id">org.opensuse.MediaWriter.desktop</launchable>
+	<project_license>GPL-2.0+</project_license>
+	<metadata_license>CC0-1.0</metadata_license>
+	<name>openSUSE Media Writer</name>
+	<summary>Create a bootable openSUSE USB drive</summary>
+	<branding>
+		<color type="primary" scheme_preference="light">#c0e09c</color>
+		<color type="primary" scheme_preference="dark">#173f4f</color>
+	</branding>
+	<description>
+		<p>A tool to create a bootable USB drive with openSUSE. Not only can openSUSE Media Writer write an image to your flash drive, it can also download it for you. It offers openSUSE Tumbleweed, Leap and Slowroll, the Agama installer and the immutable systems Aeon, Kalpa and MicroOS. It provides basic information about each of them to help you make the right choice.</p>
+		<p>The downloaded images are always the latest ones published on download.opensuse.org and their checksums are verified after downloading.</p>
+		<p>openSUSE Media Writer can also write other bootable ISOs loaded from your local disk.</p>
+		<p>It is based on Fedora Media Writer.</p>
+	</description>
+	<keywords>
+		<keyword>iso</keyword>
+		<keyword>opensuse</keyword>
+		<keyword>tumbleweed</keyword>
+		<keyword>leap</keyword>
+		<keyword>usb</keyword>
+		<keyword>writer</keyword>
+		<keyword>live</keyword>
+		<keyword>creator</keyword>
+		<keyword>media</keyword>
+	</keywords>
+	<url type="homepage">https://build.opensuse.org/package/show/home:bmwiedemannai/mediawriter</url>
+	<url type="vcs-browser">https://github.com/FedoraQt/MediaWriter</url>
+	<developer id="org.opensuse">
+		<name>openSUSE community</name>
+	</developer>
+	<content_rating type="oars-1.1"/>
+	<releases>
+	<release version="5.3.50" date="2026-11-30">
+		<description>
+			<p>openSUSE edition with openSUSE images and branding.</p>
+		</description>
+	</release>
+	</releases>
+</component>

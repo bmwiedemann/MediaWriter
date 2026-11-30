@@ -83,7 +83,7 @@ public:
     bool logging{true};
 #endif
     QString releasesUrl{}; // empty: use the built-in release list
-    bool noUserAgent{false}; // disables sending the custom Fedora Media Writer user agent header
+    bool noUserAgent{false}; // disables sending the custom openSUSE Media Writer user agent header
 };
 
 class MessageHandler
