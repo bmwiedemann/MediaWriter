@@ -1,3 +1,30 @@
+# openSUSE Media Writer
+
+This is an openSUSE-themed version of [Fedora Media Writer](https://github.com/FedoraQt/MediaWriter).
+It downloads and writes these openSUSE images:
+
+| Image | Architectures |
+|-------|---------------|
+| openSUSE Tumbleweed (offline/network installer, GNOME/KDE/Xfce live) | x86_64, aarch64 |
+| openSUSE Leap 16.1 and 16.0 (offline/online installer) | x86_64, aarch64 |
+| openSUSE Slowroll | x86_64 |
+| Agama installer | x86_64, aarch64 |
+| openSUSE MicroOS (DVD, self-installing image) | x86_64, aarch64 |
+| openSUSE Kalpa (offline/online installer) | x86_64 |
+| openSUSE Aeon | x86_64 |
+
+The built-in list in `src/app/data/assets/releases.json` only contains the stable
+"Current" links of download.opensuse.org. On start, the real file names, sizes and SHA256
+checksums are resolved from the Metalink (`.meta4`) files of MirrorCache, which also
+provides the list of mirrors used for downloading. A different release list can be
+passed with `--releasesUrl <url>`.
+
+Packages are built in the OBS project
+[home:bmwiedemannai:mediawriter](https://build.opensuse.org/project/show/home:bmwiedemannai:mediawriter),
+see `dist/opensuse/`.
+
+The rest of this document is the upstream README.
+
 # Fedora Media Writer
 
 Fedora Media Writer is a tool that helps users write Fedora images onto USB flash drives. It can automatically download the required image and write it in a `dd`-like fashion using direct device access. Because this overwrites the drive's partition layout, it also provides a **Restore** feature to reformat the drive back to a standard single-partition layout when you are done.
