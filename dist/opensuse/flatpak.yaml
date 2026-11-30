@@ -85,6 +85,19 @@ modules:
     url: https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz
     sha256: 6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1
 
+- name: qtshadertools
+  buildsystem: cmake-ninja
+  builddir: true
+  config-opts:
+  - -DCMAKE_BUILD_TYPE=Release
+  - -DQT_BUILD_EXAMPLES=OFF
+  - -DQT_BUILD_TESTS=OFF
+  - -DQT_GENERATE_SBOM=OFF
+  sources:
+  - type: archive
+    url: https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtshadertools-everywhere-src-6.12.1.tar.xz
+    sha256: f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877
+
 - name: qtdeclarative
   buildsystem: cmake-ninja
   builddir: true
