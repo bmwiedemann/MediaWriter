@@ -947,13 +947,13 @@ bool ReleaseVariant::updateUrl(const QString &url, const QString &sha256, int64_
 {
     bool changed = false;
     if (!url.isEmpty() && m_url.toUtf8().trimmed() != url.toUtf8().trimmed()) {
-        mWarning() << "Url" << m_url << "changed to" << url;
+        mDebug() << "Url" << m_url << "changed to" << url;
         m_url = url;
         Q_EMIT urlChanged();
         changed = true;
     }
     if (!sha256.isEmpty() && m_shaHash.trimmed() != sha256.trimmed()) {
-        mWarning() << "SHA256 hash of" << url << "changed from" << m_shaHash << "to" << sha256;
+        mDebug() << "SHA256 hash of" << url << "changed from" << m_shaHash << "to" << sha256;
         m_shaHash = sha256;
         Q_EMIT shaHashChanged();
         changed = true;

@@ -191,7 +191,7 @@
   },
   {
     "subvariant": "agama",
-    "version": "Release",
+    "version": "Stable",
     "number": 1,
     "status": "final",
     "arch": "x86_64",
@@ -201,7 +201,7 @@
   },
   {
     "subvariant": "agama",
-    "version": "Release",
+    "version": "Stable",
     "number": 1,
     "status": "final",
     "arch": "aarch64",
