@@ -61,18 +61,21 @@ A portable zip bundle and an installer are included in
 %autosetup -p1 -n MediaWriter-%{version}
 
 %build
+mkdir build_win64
+cd build_win64
+export MINGW_CMAKE_NO_VERBOSE=1
 %mingw64_cmake -DCMAKE_BUILD_TYPE=Release
-%mingw64_make_build
+%mingw64_make %{?_smp_mflags}
 
 %install
-%mingw64_make_install
+%mingw64_make -C build_win64 install DESTDIR=%{buildroot}
 
 # --- create a self-contained bundle
 B=%{_builddir}/%{bundle}
 rm -rf $B
 mkdir -p $B
 cp -p %{buildroot}%{mingw64_bindir}/mediawriter.exe $B/
-cp -p build_win64/src/app/helper.exe $B/ 2>/dev/null || cp -p $(find . -name helper.exe | head -n1) $B/
+cp -p build_win64/src/app/helper.exe $B/
 
 QTPLUGINS=%{mingw64_libdir}/qt6/plugins
 QTQML=%{mingw64_libdir}/qt6/qml

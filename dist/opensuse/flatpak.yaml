@@ -1,0 +1,109 @@
+######################################################
+# Flatpak manifest of openSUSE Media Writer for the
+# Open Build Service (build type "flatpak").
+#
+# There is no KDE 6 runtime available in OBS, so Qt is
+# built from source on top of the freedesktop runtime,
+# which is provided by home:MSirringhaus:OBS:Flatpak.
+#
+# The MediaWriter archive name, its sha256 and the
+# BuildVersion are updated by make-obs-tarball.sh.
+# Don't use '//' comments!
+######################################################
+
+#!BuildVersion: 5.3.50
+---
+app-id: org.opensuse.MediaWriter
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: mediawriter
+
+finish-args:
+- --device=all
+- --filesystem=host
+- --socket=fallback-x11
+- --socket=wayland
+- --device=dri
+- --share=network
+- --share=ipc
+- --system-talk-name=org.freedesktop.UDisks2
+- --talk-name=org.freedesktop.Notifications
+
+cleanup:
+- /include
+- /lib/cmake
+- /lib/pkgconfig
+- /lib/qt6/bin
+- /lib/qt6/libexec
+- /lib/qt6/mkspecs
+- /lib/qt6/modules
+- /lib/qt6/metatypes
+- /lib/qt6/sbom
+- /lib/*.a
+- /lib/*.prl
+- /share/doc
+
+modules:
+- name: qtbase
+  buildsystem: cmake-ninja
+  builddir: true
+  config-opts:
+  - -DCMAKE_BUILD_TYPE=Release
+  - -DINSTALL_BINDIR=lib/qt6/bin
+  - -DINSTALL_LIBEXECDIR=lib/qt6/libexec
+  - -DINSTALL_MKSPECSDIR=lib/qt6/mkspecs
+  - -DINSTALL_ARCHDATADIR=lib/qt6
+  - -DINSTALL_DATADIR=share/qt6
+  - -DQT_BUILD_EXAMPLES=OFF
+  - -DQT_BUILD_TESTS=OFF
+  - -DQT_GENERATE_SBOM=OFF
+  - -DFEATURE_sql=OFF
+  - -DFEATURE_printsupport=OFF
+  - -DFEATURE_xcb=ON
+  - -DFEATURE_wayland=ON
+  - -DFEATURE_openssl_runtime=ON
+  - -DFEATURE_system_harfbuzz=ON
+  - -DFEATURE_system_freetype=ON
+  - -DFEATURE_system_libpng=ON
+  - -DFEATURE_system_zlib=ON
+  sources:
+  - type: archive
+    url: https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz
+    sha256: cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53
+
+- name: qtsvg
+  buildsystem: cmake-ninja
+  builddir: true
+  config-opts:
+  - -DCMAKE_BUILD_TYPE=Release
+  - -DQT_BUILD_EXAMPLES=OFF
+  - -DQT_BUILD_TESTS=OFF
+  - -DQT_GENERATE_SBOM=OFF
+  sources:
+  - type: archive
+    url: https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz
+    sha256: 6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1
+
+- name: qtdeclarative
+  buildsystem: cmake-ninja
+  builddir: true
+  config-opts:
+  - -DCMAKE_BUILD_TYPE=Release
+  - -DQT_BUILD_EXAMPLES=OFF
+  - -DQT_BUILD_TESTS=OFF
+  - -DQT_GENERATE_SBOM=OFF
+  sources:
+  - type: archive
+    url: https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtdeclarative-everywhere-src-6.12.1.tar.xz
+    sha256: 91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc
+
+- name: MediaWriter
+  buildsystem: cmake-ninja
+  builddir: true
+  config-opts:
+  - -DCMAKE_BUILD_TYPE=Release
+  sources:
+  - type: archive
+    url: MediaWriter-5.3.50.tar.xz
+    sha256: '0000000000000000000000000000000000000000000000000000000000000000'

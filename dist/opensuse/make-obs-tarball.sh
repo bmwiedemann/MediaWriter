@@ -13,7 +13,15 @@ for dir in "$@"; do
     rm -f "$dir"/MediaWriter-*.tar.xz
     git archive --format=tar --prefix="MediaWriter-$version/" HEAD | xz -9 > "$dir/MediaWriter-$version.tar.xz"
     for spec in "$dir"/*.spec; do
+        [ -e "$spec" ] || continue
         sed -i "s/^\(Version:\s*\).*/\1$version/" "$spec"
     done
+    if [ -e "$dir/flatpak.yaml" ]; then
+        # OBS only accepts digits and dots in the flatpak BuildVersion
+        sha=$(sha256sum "$dir/MediaWriter-$version.tar.xz" | cut -d' ' -f1)
+        sed -i -e "s/^#!BuildVersion: .*/#!BuildVersion: $base.$(git log -1 --format=%cd --date=format:%Y%m%d)/" \
+            -e "/url: MediaWriter-/{s/MediaWriter-.*\.tar\.xz/MediaWriter-$version.tar.xz/;n;s/sha256: .*/sha256: '$sha'/}" \
+            "$dir/flatpak.yaml"
+    fi
     echo "$dir: MediaWriter-$version.tar.xz"
 done
