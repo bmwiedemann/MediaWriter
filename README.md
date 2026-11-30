@@ -21,7 +21,18 @@ passed with `--releasesUrl <url>`.
 
 Packages are built in the OBS project
 [home:bmwiedemannai:mediawriter](https://build.opensuse.org/project/show/home:bmwiedemannai:mediawriter),
-see `dist/opensuse/`.
+see `dist/opensuse/`:
+
+- `mediawriter`: native package for openSUSE Tumbleweed and Slowroll.
+- `mingw64-mediawriter`: Windows build, cross-compiled with MinGW. Neither openSUSE
+  nor `windows:mingw:win64` provide MinGW Qt 6, so it is built in a Fedora 44 build root
+  using Fedora's `mingw64-qt6-*` packages. The RPM contains a portable zip bundle and an
+  NSIS installer in `/usr/share/mingw64-mediawriter/`.
+- `mediawriter-flatpak`: Flatpak bundle on the freedesktop 25.08 runtime (from
+  `home:MSirringhaus:OBS:Flatpak`), with Qt built from source because there is no KDE 6
+  runtime packaged for OBS.
+- macOS: OBS cannot build for macOS (no macOS workers, and the Apple SDK needed for
+  cross-compiling may only be used on Apple hardware). Use `dist/mac/build.sh` on a Mac.
 
 The rest of this document is the upstream README.
 
