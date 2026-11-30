@@ -46,8 +46,14 @@ if (WIN32)
     # to various slots, it would require a rewrite to apply the workarounds.
     # We simply specify the main app to require administrator privilege in
     # the manifest.
-    set_target_properties(mediawriter PROPERTIES WIN32_EXECUTABLE TRUE
-        LINK_FLAGS "/MANIFESTUAC:\"level='requireAdministrator' uiAccess='false'\"")
+    set_target_properties(mediawriter PROPERTIES WIN32_EXECUTABLE TRUE)
+    if (MSVC)
+        set_target_properties(mediawriter PROPERTIES
+            LINK_FLAGS "/MANIFESTUAC:\"level='requireAdministrator' uiAccess='false'\"")
+    else()
+        # MinGW: embed the manifest using the resource file
+        set_source_files_properties(data/windows.rc PROPERTIES COMPILE_DEFINITIONS EMBED_MANIFEST)
+    endif()
 endif()
 
 if (WIN32)

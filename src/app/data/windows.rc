@@ -1,3 +1,8 @@
 #include "winuser.h"
 
 IDI_ICON1 ICON "icons/mediawriter.ico"
+
+#ifdef EMBED_MANIFEST
+// set by CMake when not using MSVC, which embeds it with the /MANIFESTUAC linker flag
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "windows.manifest"
+#endif

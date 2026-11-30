@@ -21,7 +21,6 @@ add_executable(helper ${HELPER_SRCS})
 # HACK: we need to remove -std=c++11 definition for manifest file, otherwise
 # it will complain about undefined option "s" (as first letter from -Std=c++11)
 remove_definitions(-std=c++17)
-# target_sources(helper PRIVATE helper.exe.rc)
 
 target_link_libraries(helper
     Qt6::Core
@@ -34,7 +33,13 @@ target_link_libraries(helper
 # Specify the UAC level to requireAdministrator in the manifest, in order
 # to trigger a UAC prompt upon launch.
 set_target_properties(helper PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/src/app
-    LINK_FLAGS "/MANIFESTUAC:\"level='requireAdministrator' uiAccess='false'\"")
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/src/app)
+if (MSVC)
+    set_target_properties(helper PROPERTIES
+        LINK_FLAGS "/MANIFESTUAC:\"level='requireAdministrator' uiAccess='false'\"")
+else()
+    # MinGW: embed the manifest using a resource file
+    target_sources(helper PRIVATE helper.exe.rc)
+endif()
 
 install(TARGETS helper DESTINATION ${CMAKE_INSTALL_FULL_LIBEXECDIR}/mediawriter)
