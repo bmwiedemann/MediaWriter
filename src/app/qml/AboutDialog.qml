@@ -59,7 +59,7 @@ ModalDialog {
             QQC2.Label {
                 width: mainColumn.width - units.gridUnit * 2
                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                text: qsTr("Please report bugs or your suggestions on %1").arg("<a href=\"https://build.opensuse.org/package/show/home:bmwiedemannai/mediawriter\"><font color=\"%1\">https://build.opensuse.org/package/show/home:bmwiedemannai/mediawriter</font></a>").arg(palette.link)
+                text: qsTr("Please report bugs or your suggestions on %1").arg("<a href=\"https://build.opensuse.org/package/show/home:bmwiedemannai:mediawriter/mediawriter\"><font color=\"%1\">https://build.opensuse.org/package/show/home:bmwiedemannai:mediawriter/mediawriter</font></a>").arg(palette.link)
                 textFormat: Text.RichText
                 onLinkActivated: Qt.openUrlExternally(link)
 

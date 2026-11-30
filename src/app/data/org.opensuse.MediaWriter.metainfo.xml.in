@@ -28,7 +28,7 @@
 		<keyword>creator</keyword>
 		<keyword>media</keyword>
 	</keywords>
-	<url type="homepage">https://build.opensuse.org/package/show/home:bmwiedemannai/mediawriter</url>
+	<url type="homepage">https://build.opensuse.org/package/show/home:bmwiedemannai:mediawriter/mediawriter</url>
 	<url type="vcs-browser">https://github.com/FedoraQt/MediaWriter</url>
 	<developer id="org.opensuse">
 		<name>openSUSE community</name>
