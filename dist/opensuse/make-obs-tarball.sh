@@ -23,5 +23,8 @@ for dir in "$@"; do
             -e "/url: MediaWriter-/{s/MediaWriter-.*\.tar\.xz/MediaWriter-$version.tar.xz/;n;s/sha256: .*/sha256: '$sha'/}" \
             "$dir/flatpak.yaml"
     fi
+    if [ -d "$dir/.osc" ]; then
+        (cd "$dir" && osc addremove >/dev/null)
+    fi
     echo "$dir: MediaWriter-$version.tar.xz"
 done
