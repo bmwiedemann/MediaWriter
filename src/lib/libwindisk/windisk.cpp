@@ -630,7 +630,7 @@ bool WinDiskManagement::formatPartition(const QChar &driveLetter)
         }
 
         volumeFound = true;
-        res = m_IWbemStorageServices->ExecMethod(_bstr_t(volumePath.toStdString().c_str()), _bstr_t(L"Format"), 0, NULL, pInParams, &pOutParams, NULL);
+        res = m_IWbemStorageServices->ExecMethod(_bstr_t(volumePath.toStdWString().c_str()), _bstr_t(L"Format"), 0, NULL, pInParams, &pOutParams, NULL);
         if (FAILED(res)) {
             _com_error err(res);
             logMessage(QtCriticalMsg, QStringLiteral("Failed to format the volume. Error = %1").arg(QString::fromWCharArray(err.ErrorMessage())));
@@ -1080,7 +1080,7 @@ QString WinDiskManagement::getLogicalName(quint32 index, bool keepTrailingBacksl
             }
         }
 
-        size_t len = strnlen_s(volumeName, 2048);
+        size_t len = strnlen(volumeName, sizeof(volumeName));
         if (len <= 4 || _strnicmp(volumeName, volumeStart, 4) != 0 || volumeName[len - 1] != '\\') {
             logMessage(QtWarningMsg, QStringLiteral("Obtained wrong volume name: %1").arg(volumeName));
             continue;
